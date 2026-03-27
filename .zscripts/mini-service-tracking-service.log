@@ -1,0 +1,15 @@
+[tracking-service] Installing dependencies...
+bun install v1.3.10 (30e609e0)
+
++ socket.io@4.8.3
+
+18 packages installed [85.00ms]
+[tracking-service] Running bun run dev...
+$ bun --hot index.ts
+🚚 Tracking service running on port 3003
+WebSocket endpoint: ws://localhost:3003
+];
+51 |     throw er;
+                 ^
+error: Failed to start server. Is port 3003 in use?
+      at emitError (node:events:51:13)

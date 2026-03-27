@@ -1,0 +1,364 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User model with role-based access
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  name          String
+  role          Role      @default(DRIVER)
+  phone         String?
+  avatar        String?
+  isActive      Boolean   @default(true)
+  lastLogin     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // Relations
+  driver        Driver?
+  orders        Order[]
+  notifications Notification[]
+  activityLogs  ActivityLog[]
+  
+  @@map("users")
+}
+
+enum Role {
+  ADMIN
+  DISPATCHER
+  DRIVER
+}
+
+// Truck model
+model Truck {
+  id              String        @id @default(cuid())
+  truckId         String        @unique
+  plateNumber     String        @unique
+  model           String
+  capacity        Float         // in tons
+  status          TruckStatus   @default(ACTIVE)
+  fuelEfficiency  Float?        // km per liter
+  mileage         Float         @default(0)
+  imageUrl        String?
+  latitude        Float?
+  longitude       Float?
+  speed           Float?        // current speed in km/h
+  heading         Float?
+  lastLocationAt  DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  // Relations
+  driver          Driver?
+  trips           Trip[]
+  documents       Document[]
+  revenueLogs     RevenueLog[]
+  maintenanceLogs MaintenanceLog[]
+  
+  @@map("trucks")
+}
+
+enum TruckStatus {
+  ACTIVE
+  IN_MAINTENANCE
+  IDLE
+  ON_TRIP
+}
+
+// Driver model
+model Driver {
+  id              String      @id @default(cuid())
+  driverId        String      @unique
+  licenseNumber   String      @unique
+  phone           String
+  address         String?
+  dateOfBirth     DateTime?
+  hireDate        DateTime    @default(now())
+  rating          Float       @default(5.0)
+  totalTrips      Int         @default(0)
+  completedTrips  Int         @default(0)
+  delayedTrips    Int         @default(0)
+  isAvailable     Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  // Relations
+  userId          String      @unique
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  truckId         String?     @unique
+  truck           Truck?      @relation(fields: [truckId], references: [id])
+  trips           Trip[]
+  documents       Document[]
+  
+  @@map("drivers")
+}
+
+// Trip model
+model Trip {
+  id                    String      @id @default(cuid())
+  tripId                String      @unique
+  loadType              String
+  loadWeight            Float       // in tons
+  pickupLocation        String
+  pickupLatitude        Float?
+  pickupLongitude       Float?
+  dropoffLocation       String
+  dropoffLatitude       Float?
+  dropoffLongitude      Float?
+  warehouseLoader       String?     // person who loaded at warehouse
+  distance              Float?      // in km
+  estimatedDuration     Float?      // in hours
+  actualDuration        Float?
+  estimatedDeliveryTime DateTime?
+  actualDeliveryTime    DateTime?
+  startTime             DateTime?
+  endTime               DateTime?
+  status                TripStatus  @default(PENDING)
+  revenue               Float       @default(0)
+  cost                  Float       @default(0)
+  notes                 String?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+  
+  // Relations
+  truckId               String
+  truck                 Truck       @relation(fields: [truckId], references: [id])
+  driverId              String
+  driver                Driver      @relation(fields: [driverId], references: [id])
+  orderId               String?
+  order                 Order?      @relation(fields: [orderId], references: [id])
+  routeHistory          RoutePoint[]
+  delays                Delay[]
+  
+  @@map("trips")
+}
+
+enum TripStatus {
+  PENDING
+  ASSIGNED
+  IN_TRANSIT
+  DELIVERED
+  DELAYED
+  CANCELLED
+}
+
+// Route point for tracking history
+model RoutePoint {
+  id          String   @id @default(cuid())
+  latitude    Float
+  longitude   Float
+  speed       Float?
+  heading     Float?
+  recordedAt  DateTime @default(now())
+  
+  // Relations
+  tripId      String
+  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  
+  @@map("route_points")
+}
+
+// Delay model
+model Delay {
+  id          String      @id @default(cuid())
+  reason      String
+  duration    Float       // in minutes
+  reportedAt  DateTime    @default(now())
+  
+  // Relations
+  tripId      String
+  trip        Trip        @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  
+  @@map("delays")
+}
+
+// Order model (from customers)
+model Order {
+  id              String      @id @default(cuid())
+  orderId         String      @unique
+  customerName    String
+  customerPhone   String
+  customerEmail   String?
+  pickupLocation  String
+  pickupLatitude  Float?
+  pickupLongitude Float?
+  dropoffLocation String
+  dropoffLatitude Float?
+  dropoffLongitude Float?
+  goodsType       String
+  weight          Float       // in tons
+  deadline        DateTime?
+  status          OrderStatus @default(PENDING)
+  estimatedPrice  Float?
+  finalPrice      Float?
+  notes           String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  
+  // Relations
+  assignedBy      String?
+  assignedByUser  User?       @relation(fields: [assignedBy], references: [id])
+  trips           Trip[]
+  
+  @@map("orders")
+}
+
+enum OrderStatus {
+  PENDING
+  APPROVED
+  ASSIGNED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+// Document model (for trucks and drivers)
+model Document {
+  id            String        @id @default(cuid())
+  type          DocumentType
+  documentNumber String?
+  issueDate     DateTime?
+  expiryDate    DateTime
+  issuingAuthority String?
+  fileUrl       String?
+  isExpired     Boolean       @default(false)
+  daysUntilExpiry Int?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  
+  // Relations
+  truckId       String?
+  truck         Truck?        @relation(fields: [truckId], references: [id], onDelete: Cascade)
+  driverId      String?
+  driver        Driver?       @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  
+  @@map("documents")
+}
+
+enum DocumentType {
+  TRUCK_REGISTRATION
+  TRUCK_INSURANCE
+  TRUCK_FITNESS
+  TRUCK_PERMIT
+  DRIVER_LICENSE
+  DRIVER_ID
+  DRIVER_MEDICAL
+  OTHER
+}
+
+// Revenue log model
+model RevenueLog {
+  id          String      @id @default(cuid())
+  amount      Float
+  type        RevenueType
+  description String?
+  date        DateTime    @default(now())
+  createdAt   DateTime    @default(now())
+  
+  // Relations
+  truckId     String
+  truck       Truck       @relation(fields: [truckId], references: [id])
+  tripId      String?
+  
+  @@map("revenue_logs")
+}
+
+enum RevenueType {
+  TRIP_INCOME
+  MAINTENANCE_COST
+  FUEL_COST
+  INSURANCE_COST
+  OTHER_INCOME
+  OTHER_EXPENSE
+}
+
+// Maintenance log model
+model MaintenanceLog {
+  id              String          @id @default(cuid())
+  type            MaintenanceType
+  description     String
+  cost            Float
+  mileage         Float
+  serviceDate     DateTime        @default(now())
+  nextServiceDate DateTime?
+  serviceProvider String?
+  createdAt       DateTime        @default(now())
+  
+  // Relations
+  truckId         String
+  truck           Truck           @relation(fields: [truckId], references: [id])
+  
+  @@map("maintenance_logs")
+}
+
+enum MaintenanceType {
+  ROUTINE_SERVICE
+  TIRE_REPLACEMENT
+  ENGINE_REPAIR
+  BRAKE_SERVICE
+  TRANSMISSION
+  BODY_REPAIR
+  OTHER
+}
+
+// Alert/Notification model
+model Notification {
+  id          String          @id @default(cuid())
+  title       String
+  message     String
+  type        NotificationType
+  priority    NotificationPriority @default(MEDIUM)
+  isRead      Boolean         @default(false)
+  actionUrl   String?
+  createdAt   DateTime        @default(now())
+  
+  // Relations
+  userId      String?
+  user        User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("notifications")
+}
+
+enum NotificationType {
+  DOCUMENT_EXPIRY
+  DELIVERY_DELAY
+  TRUCK_MAINTENANCE
+  NEW_ORDER
+  TRIP_UPDATE
+  SYSTEM
+}
+
+enum NotificationPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+// Activity log for audit trail
+model ActivityLog {
+  id          String      @id @default(cuid())
+  action      String
+  entity      String
+  entityId    String?
+  details     String?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime    @default(now())
+  
+  // Relations
+  userId      String?
+  user        User?       @relation(fields: [userId], references: [id])
+  
+  @@map("activity_logs")
+}
